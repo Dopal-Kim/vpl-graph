@@ -10,7 +10,14 @@ Claude Code에 입력한 **프롬프트를 노드로, 그 프롬프트가 만든
 
 ## 설치
 
-압축을 푼 폴더 경로를 `<경로>`라고 할 때, Claude Code에서:
+GitHub에서 바로 (Claude Code에서):
+
+```
+/plugin marketplace add Dopal-Kim/vpl-graph
+/plugin install vpl-graph@vpl-graph-local
+```
+
+zip으로 받았다면, 압축을 푼 폴더 경로를 `<경로>`라고 할 때:
 
 ```
 /plugin marketplace add <경로>/vpl-graph
