@@ -1,0 +1,1197 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>vpl-graph</title>
+<style>
+:root{--bg:#1d1e21;--grid:#26282c;--node:#2c2e33;--line:#3b3e45;--text:#e6e6e6;--muted:#9a9ea6;--accent:#4ea1ff;
+--must:#d9534f;--should:#e0a030;--nice:#7d8590;--debt:#a58cf0;--ok:#4caf7a;--warn:#e0a030;--danger:#e5534b;
+--learn:#4b3f72;--make:#2f5d4a;--fix:#6b3a32;--check:#6b5a2a;--write:#2f4f6f}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:13px/1.45 -apple-system,"Segoe UI","Apple SD Gothic Neo","Malgun Gothic",sans-serif}
+#app{display:grid;grid-template-columns:1fr 330px;grid-template-rows:44px 1fr;height:100%}
+#bar{grid-column:1/3;display:flex;align-items:center;gap:8px;padding:0 12px;border-bottom:1px solid var(--line);background:#222327;overflow-x:auto;white-space:nowrap}
+#bar h1{font-size:14px;font-weight:600;margin:0 4px 0 0}
+.chip{border:1px solid var(--line);background:transparent;color:var(--text);border-radius:14px;padding:3px 10px;font:inherit;cursor:pointer}
+.chip.on{background:#33363d;border-color:var(--muted)}
+.chip.miss.on{border-color:var(--warn);color:var(--warn)}
+#back{border-color:var(--accent);color:var(--accent)}
+#crumbs{display:flex;align-items:center;gap:2px;color:var(--muted)}
+.crumb{background:none;border:0;color:var(--text);font:inherit;cursor:pointer;padding:2px 5px;border-radius:4px;max-width:180px;overflow:hidden;text-overflow:ellipsis}
+.crumb:hover{background:#33363d}
+#live{margin-left:auto;color:var(--muted);font-size:12px}
+#live.off{color:var(--danger)}
+#view{position:relative;overflow:hidden;cursor:default;touch-action:none;
+background-color:var(--bg);background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:24px 24px}
+#view.space{cursor:grab}
+#view.panning{cursor:grabbing}
+#lasso{position:absolute;z-index:4;border:1px dashed var(--accent);background:rgba(78,161,255,.1);pointer-events:none}
+/* 프로젝트 묶음: 고른 노드를 감싸는 틀. 왼쪽 위에 프로젝트·스테이지 이름, 그 아래 묶은 과정 요약. 색은 프로젝트 이름으로 정해 같은 프로젝트의 스테이지끼리 같은 색 */
+.frame{position:absolute;border:1.5px solid hsl(var(--h) 50% 58% / .75);background:hsl(var(--h) 45% 50% / .07);border-radius:10px;pointer-events:none}
+.frame .fh{position:relative;z-index:1;pointer-events:auto;display:flex;flex-wrap:wrap;align-items:center;gap:0 8px;padding:6px 8px 6px 10px;border-radius:8px 8px 0 0;background:hsl(var(--h) 40% 35% / .45);cursor:move}
+.frame input{min-width:0;background:transparent;border:0;border-radius:4px;color:var(--text);font:inherit;padding:1px 3px}
+.frame input:hover,.frame input:focus{background:rgba(0,0,0,.3);outline:none}
+.frame input::placeholder{color:var(--muted);font-weight:400}
+.frame .fname{flex:1 1 9em;font-size:15px;font-weight:700}
+.frame .fstage{flex:1 1 7em;color:hsl(var(--h) 70% 78%)}
+.frame .fx{flex:none;background:none;border:0;color:var(--muted);cursor:pointer;font:inherit;padding:0 2px}
+.frame .fsum{flex-basis:100%;padding:0 3px;color:var(--muted);font-size:11.5px}
+#world{position:absolute;left:0;top:0;transform-origin:0 0}
+#world.anim{transition:transform .26s ease,opacity .26s ease}
+#wires{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
+.node{position:absolute;width:270px;background:var(--node);border:1px solid var(--line);border-radius:6px;cursor:pointer;user-select:none;box-shadow:0 2px 6px rgba(0,0,0,.35)}
+.node .hd{display:flex;align-items:center;gap:6px;padding:5px 9px;border-radius:5px 5px 0 0;font-size:11px;letter-spacing:.2px}
+.node .hd .kd{font-weight:700}
+.node .hd .nid{color:var(--muted)}
+.node .hd .later{margin-left:auto;color:var(--muted)}
+.node .bd{padding:7px 10px 9px}
+.node .title{font-size:14px;font-weight:600;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}
+.node .title.file{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;word-break:break-all}
+.node .pt{position:relative;margin-top:4px;padding-left:12px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.node .pt::before{content:"";position:absolute;left:2px;top:.62em;width:4px;height:4px;border-radius:50%;background:var(--muted)}
+.node .sub{color:var(--muted);margin-top:3px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.node .badges{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.node .inside{margin-top:8px;padding-top:6px;border-top:1px solid var(--line);color:var(--accent);font-size:12px}
+/* HTML 결과물: 페이지를 1000px 폭으로 그려 1/4로 줄여 보여준다. 누르면 #pv에서 크게 */
+.node .thumb{position:relative;margin-top:8px;height:140px;border:1px solid var(--line);border-radius:4px;overflow:hidden;background:#fff;cursor:zoom-in}
+.node .thumb iframe{width:1000px;height:560px;border:0;transform:scale(.25);transform-origin:0 0;pointer-events:none}
+.node .thumb span{position:absolute;right:4px;bottom:4px;font-size:11px;padding:1px 6px;border-radius:4px;background:rgba(0,0,0,.7);color:#fff}
+#pv{position:fixed;inset:0;z-index:50;display:flex;padding:24px;background:rgba(0,0,0,.6)}
+#pv[hidden]{display:none}
+#pvBox{flex:1;display:flex;flex-direction:column;background:var(--node);border:1px solid var(--line);border-radius:8px;overflow:hidden;animation:pvIn .18s ease-out}
+@keyframes pvIn{from{transform:scale(.6);opacity:0}}
+@media (prefers-reduced-motion:reduce){#pvBox{animation:none}}
+#pvBar{display:flex;align-items:center;gap:8px;padding:6px 10px;border-bottom:1px solid var(--line);font-size:12px}
+#pvName{flex:1;font-family:ui-monospace,Menlo,Consolas,monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* html-plan식 검토: 왼쪽 페이지, 오른쪽 그 페이지를 만든 요청 원문·결정·가정·열린 질문. 넓은 폭/휴대폰 폭 둘 다 본다 */
+#pvBody{flex:1;display:flex;min-height:0}
+#pvStage{flex:1;display:flex;justify-content:center;background:#141518;min-width:0}
+#pvFrame{width:100%;height:100%;border:0;background:#fff}
+#pvFrame.narrow{width:390px;max-width:100%}
+#pvSide{width:300px;overflow-y:auto;padding:12px 14px;border-left:1px solid var(--line);font-size:12.5px;line-height:1.5}
+#pvSide h3{font-size:11px;color:var(--muted);font-weight:600;margin:14px 0 4px}
+#pvSide h3:first-child{margin-top:0}
+#pvSide .q{white-space:pre-wrap;word-break:break-word;background:#1d1e21;border:1px solid var(--line);border-radius:6px;padding:6px 8px}
+#pvSide .ci{display:flex;gap:6px;margin-top:3px}#pvSide .ci .badge{flex:none;height:fit-content}
+#pvSide .badge.dec{color:#08213d;background:var(--accent)}
+/* 크게 보기 아래 입력 칸: Claude 입력 칸처럼 쓰되, 실제로는 이 페이지 노드에 요청을 넣고 ▶ 실행을 누른다 */
+#pvAsk{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;padding:8px 10px;border-top:1px solid var(--line)}
+#pvText{flex:1;width:auto;min-height:44px;max-height:30vh}
+#pvSend{flex:none;padding:10px 18px}
+#pvMsg{flex-basis:100%;font-size:12px;color:var(--muted)}
+#pvMsg:empty{display:none}
+#pvMsg.err{color:var(--danger)}
+@media (max-width:760px){#pv{padding:8px}#pvBody{flex-direction:column}#pvSide{width:auto;max-height:40%;border-left:0;border-top:1px solid var(--line)}}
+.node.big{box-shadow:5px 5px 0 -1px var(--node),5px 5px 0 0 var(--line),10px 10px 0 -1px var(--node),10px 10px 0 0 var(--line)}
+.badge{font-size:11px;padding:1px 6px;border-radius:8px;background:#3a3d44;color:var(--muted)}
+.badge.warn{color:#1d1e21;background:var(--warn)}
+.badge.danger{color:#fff;background:var(--danger)}
+.port{position:absolute;top:13px;width:10px;height:10px;border-radius:50%;background:var(--node);border:2px solid var(--muted)}
+.port.in{left:-6px}.port.out{right:-6px}
+.port{cursor:crosshair}.port:hover{border-color:#3cc8b4;transform:scale(1.5)}
+/* 연결선: 종류는 색(회색 전/후 · 분홍 갈래 · 청록 기능), 상태는 선 모양(흐르는 점선 진행 · 성긴 점선 대기 · 빨간 점선 중단 · 실선 완료) */
+#wires .hit{pointer-events:stroke;cursor:pointer}
+#wires .run{animation:wireRun .8s linear infinite}
+@keyframes wireRun{to{stroke-dashoffset:-22}}
+@media (prefers-reduced-motion:reduce){#wires .run{animation:none}}
+.rq{position:absolute;z-index:3;max-width:210px;padding:2px 9px;border:1px dashed var(--muted);border-radius:10px;background:#26282c;color:var(--muted);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
+.rq.pause{border-color:var(--warn);color:var(--warn)}
+.rq.cancel{border-color:var(--danger);color:var(--danger)}
+#tip{position:absolute;z-index:6;pointer-events:none;max-width:260px;padding:3px 8px;border:1px solid #3cc8b4;border-radius:6px;background:#0f3330;color:#dffaf5;font-size:12px}
+#linkBox{position:absolute;left:12px;bottom:12px;z-index:6;width:min(300px,calc(100% - 24px));padding:10px 12px;background:#222327;border:1px solid #3cc8b4;border-radius:8px;box-shadow:0 4px 14px rgba(0,0,0,.45);cursor:default}
+#linkBox .k{display:block;margin:7px 0 3px;color:var(--muted);font-size:11px}
+#linkBox #lbHead{margin-top:0;color:#9fe8dc;font-size:12px}
+#linkBox input{width:100%;padding:6px 8px;background:#1d1e21;color:var(--text);border:1px solid var(--line);border-radius:6px;font:inherit}
+#linkBox textarea{min-height:60px}
+#lbMsg{margin-top:6px;font-size:12px;color:var(--danger)}
+.prompt .hd{background:#3b4a63}
+.k-learn .hd{background:var(--learn)}.k-make .hd{background:var(--make)}.k-fix .hd{background:var(--fix)}
+.k-check .hd{background:var(--check)}.k-write .hd{background:var(--write)}
+.prompt.running .hd::after{content:"작업 중";margin-left:auto;color:var(--accent);animation:blink 1.2s infinite}
+@keyframes blink{50%{opacity:.35}}
+@media (prefers-reduced-motion:reduce){.prompt.running .hd::after{animation:none}}
+.output{width:250px}
+.output .hd{background:#34373e}
+.output.old{opacity:.5}
+.tag{padding:0 6px;border-radius:6px;background:#4b5160;color:#fff;font-weight:600}
+.tag-bug,.tag-risk{background:var(--must)}.tag-scale,.tag-test,.tag-speed{background:var(--should);color:#1d1e21}
+.tag-build{background:#3d7a5a}.tag-lean{background:#58606e}.tag-docs{background:#4a5a7a}
+.idea{width:250px;border-style:dashed;background:#26282c}
+.idea .hd{background:transparent;color:var(--muted)}
+.idea.p-must{border-color:var(--must)}.idea.p-should{border-color:var(--should)}
+.debt{width:250px;border:1px dashed var(--debt);background:#26242e}
+.debt .hd{color:var(--debt);background:transparent}
+.branch{width:250px;border:1px dashed var(--accent);background:#222a33}
+.branch .hd{color:var(--accent);background:transparent;font-weight:700}
+.note{width:330px;border:1px solid var(--warn);background:#2a2720;cursor:default}
+.note .hd{background:transparent;color:var(--warn);font-size:12px;font-weight:700}
+.note .sec{margin-top:7px}.note .sec:first-child{margin-top:0}
+.note .k{display:block;color:var(--muted);font-size:11px}
+.note .ci{display:flex;gap:6px;margin-top:2px}.note .ci .badge{flex:none}
+.node.req{border-color:var(--warn);box-shadow:0 0 0 2px var(--warn),0 0 16px rgba(224,160,48,.35)}
+.node.big.req{box-shadow:0 0 0 2px var(--warn),5px 5px 0 -1px var(--node),5px 5px 0 0 var(--warn),10px 10px 0 -1px var(--node),10px 10px 0 0 var(--warn)}
+.node .hd .reqb{margin-left:auto}
+#runbar{position:absolute;top:10px;left:12px;right:12px;margin:0 auto;width:fit-content;z-index:5;display:flex;align-items:center;gap:6px;padding:5px 8px;background:#222327;border:1px solid var(--line);border-radius:18px;box-shadow:0 4px 14px rgba(0,0,0,.45);cursor:default}
+#runbar .chip{flex:none;white-space:nowrap}
+#runbar .chip:disabled{opacity:.35;cursor:default}
+#bRun:not(:disabled){border-color:var(--ok);color:var(--ok)}
+#bPause:not(:disabled){border-color:var(--warn);color:var(--warn)}
+#bStop:not(:disabled){border-color:var(--danger);color:var(--danger)}
+#runMsg{color:var(--muted);font-size:12px;padding:0 4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#reqList{display:flex;flex-direction:column;gap:4px;margin-bottom:6px;font-size:12px}
+#reqList .ri{display:flex;gap:6px;align-items:flex-start;background:#1d1e21;border:1px solid var(--warn);border-radius:6px;padding:5px 7px}
+#reqList .ri span{flex:1;word-break:break-word}
+#reqList .ri button{background:none;border:0;color:var(--muted);cursor:pointer;font:inherit}
+#reqText{min-height:60px}
+.node.sel{outline:2px solid var(--accent);outline-offset:2px}
+.node.focus{box-shadow:0 0 0 4px rgba(78,161,255,.25),0 2px 6px rgba(0,0,0,.35)}
+.node.dim{opacity:.18}
+.node.hidden{display:none}
+#panel{border-left:1px solid var(--line);background:#222327;overflow-y:auto;padding:12px 14px}
+#panel h2{font-size:12px;color:var(--muted);font-weight:600;margin:14px 0 6px;text-transform:none}
+#panel h2:first-child{margin-top:0}
+#selList{display:flex;flex-wrap:wrap;gap:5px;min-height:24px}
+#selList .chip{font-size:12px;padding:2px 8px}
+#detail{white-space:pre-wrap;word-break:break-word;background:#1d1e21;border:1px solid var(--line);border-radius:6px;padding:8px 10px;min-height:60px}
+#detail .sec{margin-bottom:7px}#detail .sec:last-child{margin-bottom:0}
+#detail .k{display:block;color:var(--muted);font-size:11px}
+textarea{width:100%;min-height:90px;resize:vertical;background:#1d1e21;color:var(--text);border:1px solid var(--line);border-radius:6px;padding:8px;font:inherit}
+.btns{display:flex;gap:6px;margin-top:8px}
+.btn{flex:1;padding:8px;border-radius:6px;border:1px solid var(--line);background:#2c2e33;color:var(--text);font:inherit;cursor:pointer}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#08213d;font-weight:600}
+.btn:disabled{opacity:.4;cursor:default}
+#msg{margin-top:8px;font-size:12px;color:var(--muted);white-space:pre-wrap}
+#msg.err{color:var(--danger)}
+#empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--muted);text-align:center;pointer-events:none;padding:20px}
+.legend{font-size:11px;color:var(--muted);line-height:1.8}
+.sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin:0 3px 0 6px;vertical-align:-1px}
+@media (max-width:760px){#app{grid-template-columns:1fr;grid-template-rows:44px 1fr 45%}#panel{border-left:0;border-top:1px solid var(--line)}}
+/* 세션 모드(#session): 캔버스만 남기고, 프롬프트는 Claude 입력 칸에서 받는다 */
+.session #app{grid-template-columns:1fr;grid-template-rows:44px 1fr;position:relative}
+.session #bar{grid-column:1}
+.session #panel{position:absolute;right:12px;bottom:12px;width:min(300px,calc(100% - 24px));max-height:60%;border:1px solid var(--line);border-radius:8px;box-shadow:0 4px 14px rgba(0,0,0,.45)}
+.session .ns{display:none}
+/* 고른 노드가 없으면 패널은 넣어 둔 요청 목록만 보이고, 그것도 없으면 사라진다(노드를 가리지 않게) */
+.session.nosel #panel>:not(#reqHead):not(#reqList){display:none}
+.session.nosel.noreq #panel{display:none}
+/* 떠 있는 패널 오른쪽 위: 잠시 숨기기(고른 것은 그대로, 오른쪽 아래 버튼으로 다시 보기) · ✕ 선택 비우고 닫기 */
+#panelTools{display:none}
+.session #panelTools{display:flex;gap:4px;float:right;margin:-4px -6px 0 8px}
+#panelTools .chip{padding:1px 8px;font-size:12px}
+#pShow{display:none;position:absolute;right:12px;bottom:12px;z-index:5;background:#222327;box-shadow:0 4px 14px rgba(0,0,0,.45)}
+.session.phide #panel{display:none}
+.session.phide:not(.nosel) #pShow,.session.phide:not(.noreq) #pShow{display:block}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="bar">
+    <h1 id="title">vpl-graph</h1>
+    <button class="chip" id="back" hidden title="한 단계 밖으로 (Esc)">← 뒤로</button>
+    <span id="crumbs"></span>
+    <button class="chip on" id="tLatest" title="이후 프롬프트에서 다시 바뀐 결과물을 흐리게 보여줄지 숨길지">이전 결과 흐리게</button>
+    <button class="chip miss" id="tMiss" title="가정·미확인·위험·열린 질문·후보·부채가 있는 노드만 강조">놓친 부분 <span id="missCount">0</span></button>
+    <button class="chip" id="tFit">맞춤</button>
+    <span id="live">연결 중…</span>
+  </div>
+  <div id="view">
+    <div id="world"><svg id="wires"></svg></div>
+    <div id="runbar" title="노드에 넣어 둔 요청을 Claude가 차례로 처리합니다. 멈춤·중단은 지금 처리 중인 요청이 끝난 뒤 적용됩니다.">
+      <button class="chip" id="bRun">▶ 실행</button>
+      <button class="chip" id="bPause">⏸ 멈춤</button>
+      <button class="chip" id="bStop">■ 중단</button>
+      <span id="runMsg">넣어 둔 요청 없음</span>
+    </div>
+    <div id="tip" hidden></div>
+    <button class="chip" id="pShow">▤ 패널 보기</button>
+    <div id="linkBox" hidden role="dialog" aria-labelledby="lbHead">
+      <span class="k" id="lbHead"></span>
+      <label class="k" for="lbLabel">어떤 기능으로 이어졌나 (한 줄)</label>
+      <input id="lbLabel" maxlength="40" placeholder="예: 후기 데이터를 읽어 표로 보여줌">
+      <label class="k" for="lbDetail">자세한 내용</label>
+      <textarea id="lbDetail" maxlength="1000" placeholder="무엇이 무엇을 쓰는지, 한쪽을 고치면 다른 쪽도 봐야 하는지"></textarea>
+      <div class="btns"><button class="btn primary" id="lbSave">저장</button><button class="btn" id="lbDel">연결 지우기</button><button class="btn" id="lbClose">닫기</button></div>
+      <div id="lbMsg" role="status"></div>
+    </div>
+    <div id="empty">아직 기록된 프롬프트가 없습니다.<br>Claude Code에 작업을 요청하면 프롬프트와 결과물이 여기에 노드로 나타납니다.</div>
+  </div>
+  <div id="panel">
+    <div id="panelTools"><button class="chip" id="pHide" title="패널을 잠시 숨깁니다. 고른 노드는 그대로입니다">― 숨기기</button><button class="chip" id="pX" title="고른 것을 비우고 닫습니다" aria-label="선택 비우고 닫기">✕</button></div>
+    <h2>선택한 노드 <span class="k">(빈 곳을 끌어 여러 개 · Shift+클릭으로 더하기)</span></h2>
+    <div id="selList"></div>
+    <h2>노드 내용</h2>
+    <div id="detail"><span class="k">노드를 클릭하면 내용이 여기에 보입니다.</span></div>
+    <h2 id="reqHead">넣어 둔 요청</h2>
+    <div id="reqList"></div>
+    <textarea id="reqText" placeholder="예: 탭 이름을 '회차별 보기'로 바꿔줘 (고른 노드에 요청으로 넣고, 위쪽 ▶ 실행으로 한꺼번에 처리)"></textarea>
+    <div class="btns"><button class="btn" id="reqAdd">고른 노드에 요청 넣기</button></div>
+    <div class="btns"><button class="btn" id="reqBranch" hidden title="이 프롬프트 직후 상태를 새 폴더로 복사하고, 그때까지의 기록만 가진 새 세션에서 이 요청을 처리합니다. 뒤의 작업은 쓰지 않습니다.">⑂ 여기서 가지 치기</button></div>
+    <h2 class="ns">고른 노드를 대상으로 할 프롬프트</h2>
+    <textarea class="ns" id="instr" placeholder="예: 이 결과물에서 토큰 만료 시간을 1시간으로 바꿔줘"></textarea>
+    <div class="btns"><button class="btn" id="grp" disabled title="고른 노드를 틀로 묶고 왼쪽 위에 프로젝트·스테이지 이름을 적습니다 (Ctrl+G)">▣ 프로젝트로 묶기</button></div>
+    <div class="btns">
+      <button class="btn primary ns" id="send" disabled>대상으로 지정</button>
+      <button class="btn" id="clear">선택 비우기</button>
+    </div>
+    <div id="msg"></div>
+    <h2 class="ns">범례</h2>
+    <div class="legend ns">
+      휠: 확대·축소 · 휠 버튼(또는 Space) 누른 채 끌기: 화면 이동<br>
+      빈 곳 끌기: 여러 개 고르기 · 고른 노드 끌기: 함께 옮기기<br>
+      ▣ 프로젝트로 묶기(Ctrl+G): 틀 왼쪽 위에 프로젝트·스테이지 이름. 틀 머리를 끌면 통째로 옮긴다<br>
+      노드 색은 사용자가 원한 것:<br>
+      <i class="sw" style="background:var(--learn)"></i>알아보기<i class="sw" style="background:var(--make)"></i>만들기<i class="sw" style="background:var(--fix)"></i>고치기<i class="sw" style="background:var(--check)"></i>확인하기<i class="sw" style="background:var(--write)"></i>정리하기<br>
+      노란 테두리: 지금 상황 노트(목표·지금·다음·유의할 점)<br>
+      겹친 카드: 안에 노드가 5개 이상. 누르면 들어가고 ← 뒤로(Esc)로 나온다<br>
+      선 색(종류) — 회색: 전/후 작업(굵으면 고른 노드에서 이어진 작업) · 분홍+◆N갈래: 한 노드에서 여러 작업으로 갈라짐 ·
+      청록 점선: 기능 연결(올리면 설명, 누르면 내용·고치기·지우기, 노드 옆 ●을 끌어 다른 노드에 놓으면 새로 긋기)<br>
+      선 모양(상태) — 흐르는 파란 점선: 진행 중 · 회색 점선→칩: 대기 · 노란 점선: 멈춤 · 빨간 점선: 중단 · 실선: 완료<br>
+      흐린 결과물: 이후 프롬프트에서 같은 파일이 다시 바뀜 · 점선: 건너뛴 후보, shortcut 부채
+    </div>
+  </div>
+</div>
+<div id="pv" hidden>
+  <div id="pvBox" role="dialog" aria-modal="true" aria-labelledby="pvName">
+    <div id="pvBar"><span id="pvName"></span>
+      <button class="chip on" id="pvWide" title="넓은 화면에서 깨지지 않는지">넓은 화면</button>
+      <button class="chip" id="pvNarrow" title="휴대폰 폭(390px)에서 깨지지 않는지">휴대폰</button>
+      <button class="chip" id="pvClose">✕ 닫기 (Esc)</button></div>
+    <div id="pvBody">
+      <div id="pvStage"><iframe id="pvFrame" title="결과물 미리보기"></iframe></div>
+      <aside id="pvSide" aria-label="이 페이지를 만든 요청과 기록"></aside>
+    </div>
+    <form id="pvAsk">
+      <textarea id="pvText" rows="2" aria-label="이 페이지에 요청" placeholder="이 페이지에 바로 요청 (Enter 보내기 · Shift+Enter 줄바꿈) 예: 탭 글씨를 더 크게 해 줘"></textarea>
+      <button class="btn primary" id="pvSend" type="submit">보내기 ▶</button>
+      <div id="pvMsg" role="status"></div>
+    </form>
+  </div>
+</div>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const view = $("view"), world = $("world"), wires = $("wires");
+// 캔버스는 transform으로만 움직인다. 찾기(Ctrl+F)·포커스로 생긴 스크롤은 되돌려 위쪽 실행 버튼 줄이 밀려나지 않게 한다
+view.addEventListener("scroll", () => { view.scrollTop = 0; view.scrollLeft = 0; });
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const short = (s, n) => { s = String(s || "").replace(/\s+/g, " ").trim(); return s.length <= n ? s : s.slice(0, n - 1) + "…"; };
+const NS = "http://www.w3.org/2000/svg";
+const SESSION = location.hash === "#session";  // 해시라 서버는 그대로 / 를 받는다
+if (SESSION) document.body.classList.add("session");
+addEventListener("hashchange", () => location.reload());  // 같은 주소에서 #session만 붙여도 모드가 바뀌게
+
+// 사용자가 원한 것(의도) 기준. Claude의 사고 단계(탐색→계획→구현→검증)가 아니다.
+const KIND = {learn: "알아보기", make: "만들기", fix: "고치기", check: "확인하기", write: "정리하기"};
+const kindTally = (ps) => Object.entries(ps.reduce((c, p) => (c[KIND[p.kind] || "기타"] = (c[KIND[p.kind] || "기타"] || 0) + 1, c), {}))
+  .map(([k, v]) => `${k} ${v}`).join(" · ");
+const FMT = {code: "코드", data: "데이터", doc: "문서", config: "설정", media: "이미지", other: "파일"};
+const CHECKS = [["risk", "위험", "danger"], ["question", "열린 질문", "danger"], ["unchecked", "미확인", "warn"], ["assume", "가정", "warn"]];
+const BIG = 5;            // 자식이 이만큼 이상이면 접어 두고, 누르면 그 안으로 들어간다
+const COL = 300, GAP = 16;
+
+let state = null, lastJson = "", project = "";
+let selected = new Set(), focusId = null, cam = {x: 40, y: 20, k: 1};
+let fadeOld = true, missOnly = false, dragging = null, pan = null, lasso = null, spaceDown = false, firstFit = true, animating = false;
+let saved = {}, viewStack = [], groups = [], frameEls = {}, links = [], linkSel = null, connecting = null, RQ = [];
+
+function store(key, val) {
+  try { if (val === undefined) return JSON.parse(localStorage.getItem(key) || "null"); localStorage.setItem(key, JSON.stringify(val)); }
+  catch (e) { return null; }
+}
+
+// ---------- 파일 형식 ----------
+const num = (id) => parseInt(String(id).slice(1), 10);
+const dirOf = (f) => f.includes("/") ? f.slice(0, f.lastIndexOf("/")) : "";
+const baseOf = (f) => f.slice(f.lastIndexOf("/") + 1);
+const extOf = (f) => { const b = baseOf(f); return b.includes(".") ? b.slice(b.lastIndexOf(".") + 1).toLowerCase() : ""; };
+function fmtOf(file) {
+  const f = file.toLowerCase(), e = extOf(f);
+  if (f.startsWith(".claude/") || /(^|\/)(\.env[^/]*|package\.json|launch\.json|tsconfig\.json)$/.test(f) || ["toml", "yml", "yaml", "ini", "cfg"].includes(e)) return "config";
+  if (["json", "csv", "tsv", "xlsx", "xls", "xml", "sqlite", "db", "parquet"].includes(e)) return "data";
+  if (["md", "txt", "docx", "pdf", "pptx", "hwp", "hwpx", "rst"].includes(e)) return "doc";
+  if (["png", "jpg", "jpeg", "gif", "svg", "webp", "mp4", "mp3", "wav"].includes(e)) return "media";
+  if (["py", "js", "mjs", "ts", "tsx", "jsx", "html", "css", "java", "c", "cpp", "cs", "go", "rs", "rb", "php", "sh", "ps1", "sql", "dyn", "ipynb"].includes(e)) return "code";
+  return "other";
+}
+
+// ---------- 데이터 → 트리 ----------
+// 프롬프트 밑에 결과물(같은 폴더·같은 확장자는 한 묶음)·후보가, 이어서 한 프롬프트가 가지로 붙는다.
+function buildTree(g) {
+  const prompts = g.prompts || [], outputs = g.outputs || [], ideas = g.ideas || [], debt = g.debt || [];
+  const latest = {};  // 파일별 가장 최근 결과물
+  for (const o of outputs) latest[o.file] = o.id;
+  const byId = {}, list = [], nodeOf = {};
+  const add = (n) => { n.kids = []; byId[n.id] = n; list.push(n); for (const m of n.members) nodeOf[m] = n.id; return n; };
+  const ownerOf = (t) => {
+    if (!t) return null;
+    if (t[0] === "P") return t;
+    const x = outputs.find((o) => o.id === t) || ideas.find((i) => i.id === t);
+    if (x) return x.prompt;
+    const dt = debt.find((d) => d.id === t), lo = dt && outputs.find((o) => o.id === latest[dt.file]);
+    return lo ? lo.prompt : null;
+  };
+  const fileParent = (p) => {  // parent 기록이 없는 예전 그래프: 같은 파일을 앞서 바꾼 프롬프트
+    const files = new Set(outputs.filter((o) => o.prompt === p.id).map((o) => o.file));
+    return outputs.filter((o) => files.has(o.file) && num(o.prompt) < num(p.id)).map((o) => o.prompt).sort((a, b) => num(b) - num(a))[0];
+  };
+  for (const p of prompts) add({id: p.id, kind: "prompt", d: p, members: [p.id]});
+  for (const p of prompts) {
+    const par = [p.parent, ownerOf((p.targets || [])[0]), fileParent(p)].find((x) => x && byId[x] && num(x) < num(p.id));
+    byId[p.id].parent = par || null;
+    const buckets = {};
+    for (const o of outputs.filter((o) => o.prompt === p.id)) (buckets[dirOf(o.file) + "|" + extOf(o.file)] ||= []).push(o);
+    for (const os of Object.values(buckets)) {
+      const ids = os.map((o) => o.id), old = os.every((o) => latest[o.file] !== o.id);
+      add(os.length > 1 ? {id: "G:" + ids.join(","), kind: "group", d: os, members: ids, old}
+                        : {id: ids[0], kind: "output", d: os[0], members: ids, old}).parent = p.id;
+    }
+    for (const it of ideas.filter((i) => i.prompt === p.id)) add({id: it.id, kind: "idea", d: it, members: [it.id]}).parent = p.id;
+  }
+  for (const dt of debt) add({id: dt.id, kind: "debt", d: dt, members: [dt.id]}).parent = latest[dt.file] ? nodeOf[latest[dt.file]] : null;
+  // 가지(#3-α): 그 프롬프트 직후 상태로 따로 만든 폴더. 그 안의 작업은 그 폴더의 그래프에 쌓인다
+  for (const b of g.branches || []) add({id: "B:" + b.id, kind: "branch", d: b, members: []}).parent = b.from;
+  const rank = {output: 0, group: 0, idea: 1, debt: 2, branch: 2, prompt: 3};
+  for (const n of list) {
+    if (n.parent && byId[n.parent]) byId[n.parent].kids.push(n.id); else n.parent = null;
+    n.miss = n.kind === "idea" || n.kind === "debt" || (n.kind === "prompt" && CHECKS.some(([k]) => (n.d[k] || []).length));
+  }
+  for (const n of list) n.kids.sort((a, b) => rank[byId[a].kind] - rank[byId[b].kind]);
+  return {byId, list, nodeOf};
+}
+
+function label(n) {
+  if (n.kind === "prompt") return n.d.title || short(n.d.text, 24);
+  if (n.kind === "group") return `${FMT[fmtOf(n.d[0].file)]} ${n.d.length}개`;
+  if (n.kind === "output") return baseOf(n.d.file);
+  return short(n.d.text || n.d.file, 24);
+}
+
+const descendants = (T, id) => [id, ...T.byId[id].kids.flatMap((k) => descendants(T, k))];
+
+// 지금 보이는 노드: 줌인한 노드(없으면 모든 뿌리)에서 시작해, 큰 노드는 접어 둔다
+function collect(T) {
+  const top = viewStack[viewStack.length - 1], vis = [];
+  const walk = (id, isRoot) => {
+    const n = T.byId[id];
+    n.open = isRoot || n.kids.length < BIG;
+    vis.push(n);
+    if (n.open) n.kids.forEach((k) => walk(k, false));
+  };
+  if (top) walk(top, true); else T.list.filter((n) => !n.parent).forEach((n) => walk(n.id, false));
+  return vis;
+}
+
+// ---------- 노트 노드: 목표·지금·다음·진행·정한 것·유의할 점 (planning-with-files의 5가지 질문) ----------
+function noteNode(g, T) {
+  const top = viewStack[viewStack.length - 1], note = g.note || {};
+  const scope = top ? descendants(T, top).map((id) => T.byId[id]) : T.list;
+  const ps = scope.filter((n) => n.kind === "prompt").map((n) => n.d);
+  const run = ps.find((p) => p.status === "running"), last = run || ps[ps.length - 1];
+  const kinds = kindTally(ps);
+  const outs = scope.filter((n) => n.kind === "output" || n.kind === "group").reduce((s, n) => s + n.members.length, 0);
+  const cautions = [];
+  for (const [k, lab, cls] of CHECKS) for (const p of [...ps].reverse()) for (const t of p[k] || []) cautions.push([lab, cls, t, p.id]);
+  const decisions = ps.flatMap((p) => (p.decision || []).map((t) => [t, p.id])).slice(-3);
+  const ideas = scope.filter((n) => n.kind === "idea" && n.d.priority !== "nice").map((n) => n.d.text);
+  const newest = T.list.filter((n) => n.kind === "prompt").pop();  // note.next는 가장 최근 작업 기준이다
+  const next = note.next && (!top || (newest && ps.includes(newest.d))) ? note.next : ideas.slice(0, 2).join(" · ");
+  const sec = (k, v) => v ? `<div class="sec"><span class="k">${k}</span>${v}</div>` : "";
+  const html = `<div class="hd">${top ? "이 묶음 요약" : "지금 상황"}</div><div class="bd">`
+    + sec("목표", esc(top ? label(T.byId[top]) : (note.goal || "아직 정하지 않음 (wrap --goal)")))
+    + sec(run ? "지금 하는 일" : "마지막 작업", last ? esc(`${last.id} ${last.title || short(last.text, 40)}`) + (last.summary ? `<br><span style="color:var(--muted)">→ ${esc(last.summary)}</span>` : "") : "기록 없음")
+    + sec("다음", esc(next))
+    + sec("진행", `작업 ${ps.length}개${kinds ? ` (${esc(kinds)})` : ""} · 결과물 ${outs}개`)
+    + sec("정한 것", decisions.map(([t, id]) => `• ${esc(t)} <span style="color:var(--muted)">${id}</span>`).join("<br>"))
+    + sec(`유의할 점${cautions.length ? ` ${cautions.length}` : ""}`, cautions.slice(0, 4).map(([lab, cls, t, id]) =>
+        `<div class="ci"><span class="badge ${cls}">${lab}</span><span>${esc(short(t, 70))} <span style="color:var(--muted)">${id}</span></span></div>`).join("")
+        + (cautions.length > 4 ? `<div style="color:var(--muted)">외 ${cautions.length - 4}개 · 놓친 부분 버튼으로 모아 보기</div>` : "") || "없음")
+    + "</div>";
+  return {id: "NOTE", kind: "note", html, kids: [], members: [], open: true};
+}
+
+function nodeHtml(n) {
+  if (n.kind === "note") return n.html;
+  const d = n.d;
+  const inside = !n.open && n.kids.length ? `<div class="inside">안에 ${n.kids.length}개 · 눌러서 들어가기 ▸</div>` : "";
+  if (n.kind === "prompt") {
+    const lines = (d.points && d.points.length ? d.points : (d.summary ? [d.summary] : [])).slice(0, 3);
+    const nCheck = CHECKS.reduce((s, [k]) => s + (d[k] || []).length, 0);
+    const b = [];
+    if ((d.targets || []).length) b.push(`<span class="badge">입력 ${d.targets.length}</span>`);
+    if (nCheck) b.push(`<span class="badge ${(d.risk || []).length || (d.question || []).length ? "danger" : "warn"}">확인할 것 ${nCheck}</span>`);
+    return `<div class="hd"><span class="kd">${esc(KIND[d.kind] || "요청")}</span><span class="nid">${esc(d.id)} · ${esc((d.at || "").slice(5, 16).replace("T", " "))}</span></div>
+      <div class="bd"><div class="title">${esc(d.title || short(d.text, 60))}</div>
+      ${lines.map((l) => `<div class="pt">${esc(l)}</div>`).join("")}
+      ${!lines.length && d.status !== "running" ? '<div class="sub">요약 없음</div>' : ""}
+      ${b.length ? `<div class="badges">${b.join("")}</div>` : ""}${inside}</div>`;
+  }
+  const later = n.old ? '<span class="later">이후 변경됨</span>' : "";
+  if (n.kind === "group") {
+    const f = d[0].file, ch = d.map((o) => o.change).filter(Boolean);
+    return `<div class="hd"><span class="kd">${FMT[fmtOf(f)]} ${d.length}개</span><span class="nid">${esc(d[0].id)}~${esc(d[d.length - 1].id)}</span>${later}</div>
+      <div class="bd"><div class="title file">${esc((dirOf(f) ? dirOf(f) + "/" : "") + "*." + extOf(f))}</div>
+      <div class="pt">${esc(ch.slice(0, 2).join(" · ") + (ch.length > 2 ? ` 외 ${ch.length - 2}개` : "")) || "설명 대기"}</div>${inside}</div>`;
+  }
+  if (n.kind === "output") {
+    return `<div class="hd"><span class="kd">${FMT[fmtOf(d.file)]}</span><span class="nid">${esc(d.id)}</span>${d.tag ? `<span class="tag tag-${esc(d.tag.split(":")[0])}">${esc(d.tag)}</span>` : ""}${later}</div>
+      <div class="bd"><div class="title file">${esc(baseOf(d.file))}</div>${dirOf(d.file) ? `<div class="sub">${esc(dirOf(d.file))}/</div>` : ""}
+      <div class="pt">${esc(d.change || "설명 대기")}</div>${inside}</div>`;
+  }
+  if (n.kind === "branch") {
+    return `<div class="hd">⑂ 가지 ${esc(d.id)}</div><div class="bd"><div class="title" style="font-weight:400">${esc(d.text || "요청 없음")}</div>
+      <div class="sub">${esc(baseOf(d.path.replace(/\\/g, "/")))}</div>${inside}</div>`;
+  }
+  if (n.kind === "idea") {
+    return `<div class="hd">${esc(d.id)} · 건너뛴 후보 · ${esc(d.priority)}</div><div class="bd"><div class="title" style="font-weight:400">${esc(d.text)}</div>${inside}</div>`;
+  }
+  return `<div class="hd">${esc(d.id)} · shortcut 부채</div><div class="bd"><div class="title file">${esc(d.file)}:${d.line}</div>
+    <div class="sub">${esc(d.ceiling)}${d.no_trigger ? ' <span class="badge danger">트리거 없음</span>' : " → " + esc(d.upgrade)}</div>${inside}</div>`;
+}
+
+// ---------- HTML 결과물 미리보기 ----------
+// 결과물 노드는 자기 HTML, 접힌 큰 노드는 그 작업이 직접 만든 HTML(없으면 안쪽 가지의 가장 최근 HTML).
+// "이후 변경됨" 결과물은 지금 파일과 달라서 뺀다
+const fileUrl = (f) => `http://${location.hostname}:${state.preview_port}/file/` + f.split("/").map(encodeURIComponent).join("/");
+function thumbOf(n) {
+  const pv = new Set((state && state.previews) || []);
+  const htmls = (ids) => ids.map((id) => T.byId[id]).filter((m) => (m.kind === "output" || m.kind === "group") && !m.old)
+    .flatMap((m) => [].concat(m.d).map((o) => o.file)).filter((f) => pv.has(f));
+  if (n.kind === "output" || n.kind === "group") return htmls([n.id])[0] || null;
+  if (n.kind !== "prompt" || n.open || !n.kids.length) return null;
+  return htmls(n.kids)[0] || htmls(descendants(T, n.id)).pop() || null;
+}
+// 데스크톱 앱 브라우저 패널은 sandbox된 페이지의 요청을 막는다. 그래서 격리는 API가 없는 따로 된 미리보기 포트(다른 출처)가 맡는다
+// 크게 보기 옆 칸(html-plan 방식): 요청 원문을 그대로 두고 페이지와 대조한다. 기록에 없는 진행률·상태는 만들지 않는다
+function previewSide(f) {
+  const g = state.graph, outs = (g.outputs || []).filter((o) => o.file === f);
+  const byP = Object.fromEntries((g.prompts || []).map((p) => [p.id, p]));
+  const p = byP[(outs[outs.length - 1] || {}).prompt];
+  if (!p) return '<span class="k">이 파일을 만든 작업 기록이 없습니다.</span>';
+  const sec = (k, v) => v ? `<h3>${k}</h3>${v}` : "";
+  const items = (arr, lab, cls) => (arr || []).map((t) => `<div class="ci"><span class="badge ${cls}">${lab}</span><span>${esc(t)}</span></div>`).join("");
+  return sec(`요청 원문 · ${esc(p.id)} ${esc(KIND[p.kind] || "")}`, `<div class="q">${esc(p.text)}</div>`)
+    + sec("결과", esc(p.summary || p.title || "") + (p.points || []).map((t) => `<div class="pt">• ${esc(t)}</div>`).join(""))
+    + sec("정한 것 · 가정 · 열린 질문", items(p.decision, "결정", "dec") + items(p.assume, "가정", "warn") + items(p.question, "열린 질문", "danger"))
+    + sec("확인할 것", items(p.unchecked, "미확인", "warn") + items(p.risk, "위험", "danger"))
+    + sec("확인 방법", esc(p.verify || ""))
+    + sec("이 파일을 바꾼 작업", outs.map((o) => `<div>${esc(o.prompt)} · ${esc(o.change || (byP[o.prompt] || {}).title || "")}</div>`).join(""));
+}
+function pvWidth(narrow) {
+  $("pvFrame").classList.toggle("narrow", narrow);
+  $("pvWide").classList.toggle("on", !narrow); $("pvNarrow").classList.toggle("on", narrow);
+}
+let pvFile = null, pvReq = null;  // 크게 보고 있는 파일, 거기서 보낸 요청 id
+function openPreview(f) {
+  pvFile = f; pvReq = null; $("pvMsg").textContent = ""; $("pvMsg").className = "";
+  $("pvName").textContent = f; $("pvSide").innerHTML = previewSide(f); pvWidth(false);
+  $("pvFrame").src = fileUrl(f); $("pv").hidden = false; $("pvText").focus();
+}
+function closePreview() { $("pv").hidden = true; $("pvFrame").src = "about:blank"; }
+// 보낸 요청의 진행을 보여주고, 끝나면 바뀐 페이지를 다시 불러온다 (render()마다 부른다)
+function pvStatus() {
+  const it = !$("pv").hidden && pvReq && queue().items.find((i) => i.id === pvReq), m = $("pvMsg");
+  if (!it) return;
+  m.className = "";
+  if (it.status === "done" || it.status === "cancelled") {
+    m.textContent = it.status === "done" ? `${it.id} 끝${it.prompt ? " → " + it.prompt : ""} · 바뀐 페이지를 다시 불러왔습니다` : `${it.id} 취소됨`;
+    if (it.status === "done") { $("pvFrame").src = fileUrl(pvFile); $("pvSide").innerHTML = previewSide(pvFile); }
+    pvReq = null;
+  } else m.textContent = it.status === "working" ? `${it.id} 처리 중…`
+    : `${it.id} 보냄 · 실행 대기 중 (반응이 없으면 Claude 입력 칸에 "vpl 세션으로 켜줘")`;
+}
+$("pvAsk").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const text = $("pvText").value.trim(), out = (state.graph.outputs || []).filter((o) => o.file === pvFile).pop(), m = $("pvMsg");
+  if (!text || !out) return;
+  try {
+    pvReq = (await api("/api/queue", {nodes: [out.id], text})).id;  // 이 페이지 결과물 노드에 요청을 넣고 바로 실행
+    await api("/api/run", {state: "run"});
+    $("pvText").value = ""; poll(true);
+  } catch (e) { m.className = "err"; m.textContent = "보내지 못했습니다: " + e.message; }
+});
+$("pvText").addEventListener("keydown", (ev) => {
+  if (ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); $("pvAsk").requestSubmit(); }
+});
+$("pvClose").addEventListener("click", closePreview);
+$("pvWide").addEventListener("click", () => pvWidth(false));
+$("pvNarrow").addEventListener("click", () => pvWidth(true));
+$("pv").addEventListener("click", (ev) => { if (ev.target.id === "pv") closePreview(); });
+
+let T = null, VIS = [], E = [], els = {};
+const vkey = () => viewStack.join(">") || "root";
+
+// 위에서 아래로 쌓는 트리: 결과물은 오른쪽 한 칸, 이어진 프롬프트는 결과물 열 다음 칸에서 시작한다
+function layout() {
+  const span = (id) => { const n = T.byId[id]; return n.open && n.kids.length ? 1 + Math.max(...n.kids.map(span)) : 1; };
+  const place = (id, col, y) => {
+    const n = T.byId[id];
+    n.x = 40 + col * COL; n.y = y;
+    const bottom = y + els[id].offsetHeight;
+    if (!n.open) return bottom;
+    const items = n.kids.filter((k) => T.byId[k].kind !== "prompt"), subs = n.kids.filter((k) => T.byId[k].kind === "prompt");
+    let yi = y, yp = y, depth = 0;
+    for (const k of items) { yi = place(k, col + 1, yi) + GAP; depth = Math.max(depth, span(k)); }
+    for (const k of subs) yp = place(k, col + 1 + depth, yp) + GAP;
+    return Math.max(bottom, yi - GAP, yp - GAP);
+  };
+  const note = VIS.find((n) => n.kind === "note");
+  let y = 40;
+  if (note) { note.x = 40; note.y = 40; y += els.NOTE.offsetHeight + 40; }
+  for (const n of VIS) if (n.kind !== "note" && !(n.parent && T.byId[n.parent].open && VIS.includes(T.byId[n.parent]))) y = place(n.id, 0, y) + 40;
+  const sv = saved[vkey()] || {};
+  for (const n of VIS) {
+    if (sv[n.id]) { n.x = sv[n.id].x; n.y = sv[n.id].y; }
+    els[n.id].style.left = n.x + "px"; els[n.id].style.top = n.y + "px";
+  }
+}
+
+function edgesFor() {
+  const on = new Set(VIS.map((n) => n.id)), out = [];
+  for (const n of VIS) {
+    if (n.parent && on.has(n.parent)) {
+      const cls = n.kind === "prompt" ? ((n.d.targets || []).includes(n.parent) ? "in" : "flow") : (n.kind === "group" || n.kind === "output" ? "out" : n.kind === "branch" ? "flow" : n.kind);
+      out.push({from: n.parent, to: n.id, cls});
+    }
+    if (n.kind === "prompt") for (const t of n.d.targets || []) {
+      const src = T.nodeOf[t];
+      if (src && src !== n.parent && on.has(src)) out.push({from: src, to: n.id, cls: "in"});
+    }
+  }
+  return out;
+}
+
+function render() {
+  const g = state && state.graph;
+  groups = (state && state.groups) || [];
+  links = (state && state.links) || [];
+  if (linkSel && linkSel.id && !links.some((l) => l.id === linkSel.id)) closeLink(true);
+  $("title").textContent = g ? `${g.title || project}` : "vpl-graph";
+  $("empty").style.display = g && (g.prompts || []).length ? "none" : "flex";
+  if (!g) { $("empty").innerHTML = "이 프로젝트에 그래프가 없습니다.<br>Claude Code에서 vpl 스킬을 실행해 주세요."; }
+  T = g ? buildTree(g) : null;
+  while (viewStack.length && !(T && T.byId[viewStack[viewStack.length - 1]])) viewStack.pop();
+  for (const el of world.querySelectorAll(".node")) el.remove();
+  els = {};
+  VIS = T ? collect(T) : [];
+  if (T && (g.prompts || []).length) VIS.unshift(noteNode(g, T));
+  reqIds = new Set(openReqs().flatMap((i) => i.nodes));
+  for (const n of VIS) {
+    const el = document.createElement("div");
+    el.className = `node ${n.kind === "group" ? "output group" : n.kind}` + (n.kind === "prompt" ? ` k-${n.d.kind || "none"}` : "")
+      + (n.kind === "prompt" && n.d.status === "running" ? " running" : "")
+      + (n.kind === "idea" ? ` p-${n.d.priority}` : "") + (n.old ? " old" : "") + (!n.open && n.kids.length ? " big" : "");
+    el.innerHTML = nodeHtml(n) + (n.kind === "note" ? "" : '<i class="port in"></i><i class="port out"></i>');
+    const tf = n.kind === "note" ? null : thumbOf(n);
+    if (tf) {
+      const inside = el.querySelector(".inside"), th = `<div class="thumb" data-file="${esc(tf)}" title="${esc(tf)}"><iframe src="${esc(fileUrl(tf))}" tabindex="-1" aria-hidden="true"></iframe><span>눌러서 크게 보기 ⤢</span></div>`;
+      if (inside) inside.insertAdjacentHTML("beforebegin", th); else el.querySelector(".bd").insertAdjacentHTML("beforeend", th);
+    }
+    const rc = n.kind === "note" ? 0 : reqCount(n);
+    if (rc) el.querySelector(".hd").insertAdjacentHTML("beforeend", `<span class="badge warn reqb">요청 ${rc}</span>`);
+    el.dataset.id = n.id;
+    world.appendChild(el);
+    els[n.id] = el;
+  }
+  if (T) layout();
+  buildFrames();
+  buildReqs();
+  E = T ? edgesFor() : [];
+  // 세션 모드는 selection.json이 기준: 다음 프롬프트에 붙을(아직 안 보낸) 노드만 선택으로 보인다
+  if (SESSION) { const s = state && state.selection; selected = new Set(s && !s.sent_at ? s.nodes : []); }
+  for (const id of [...selected]) if (!T || !T.nodeOf[id]) selected.delete(id);
+  $("missCount").textContent = T ? T.list.filter((n) => n.miss).length : 0;
+  $("back").hidden = !viewStack.length;
+  $("crumbs").innerHTML = viewStack.length ? '<button class="crumb" data-i="0">전체</button>'
+    + viewStack.map((id, i) => `<span>›</span><button class="crumb" data-i="${i + 1}">${esc(label(T.byId[id]))}</button>`).join("") : "";
+  applyClasses();
+  drawWires();
+  showDetail();
+  showSelection();
+  showReq();
+  showRun();
+  pvStatus();
+  if (firstFit && VIS.length) { fit(); firstFit = false; }
+}
+
+const isSel = (n) => n.members.some((m) => selected.has(m));
+
+// ---------- 노드 요청 · 실행 버튼 (queue.json) ----------
+const queue = () => (state && state.queue) || {state: "idle", items: []};
+const openReqs = () => queue().items.filter((i) => i.status === "pending" || i.status === "working");
+let reqIds = new Set();
+const reqCount = (n) => openReqs().filter((i) => i.nodes.some((m) => n.members.includes(m))).length;
+// 접힌 큰 노드는 안쪽 노드에 요청이 있어도 노랗게: 바깥에서도 어디에 요청이 있는지 보이게
+const hasReq = (n) => n.members.some((m) => reqIds.has(m))
+  || (!n.open && n.kids.length > 0 && descendants(T, n.id).some((id) => T.byId[id].members.some((m) => reqIds.has(m))));
+
+function showRun() {
+  const q = queue(), pend = q.items.filter((i) => i.status === "pending").length, work = q.items.find((i) => i.status === "working");
+  $("runMsg").textContent = q.state === "run"
+    ? (work ? `실행 중 · ${work.prompt || work.id} ${short(work.text, 20)} · 남은 ${pend}건` : "Claude가 받는 중… 반응이 없으면 입력 칸에 '요청 실행'")
+    : q.state === "pause" ? (work ? "멈춤 예약 · 지금 요청이 끝나면 멈춥니다" : `멈춤 · 남은 ${pend}건`)
+    : q.state === "stop" ? "중단 예약 · 지금 요청이 끝나면 나머지를 취소합니다"
+    : pend ? `요청 ${pend}건 대기 · ▶ 실행을 누르면 처리합니다` : "넣어 둔 요청 없음";
+  $("bRun").disabled = !pend || q.state === "run";
+  $("bPause").disabled = q.state !== "run";
+  $("bStop").disabled = !pend && !work;
+}
+
+function showReq() {
+  const targets = [...selected], open = openReqs();
+  document.body.classList.toggle("nosel", !targets.length);
+  document.body.classList.toggle("noreq", !open.length);
+  const list =targets.length ? open.filter((i) => i.nodes.some((m) => targets.includes(m))) : open;
+  $("reqHead").textContent = targets.length ? `고른 노드의 요청 (${targets.join(", ")})` : `넣어 둔 요청 전체 ${open.length}건`;
+  $("reqList").innerHTML = list.map((i) => `<div class="ri"><span><b>${esc(i.id)}</b> ${i.branch ? "⑂ 가지 · " : ""}${esc(i.nodes.join(","))} · ${esc(i.text)}`
+    + `${i.status === "working" ? " <i>(처리 중)</i>" : ""}</span>`
+    + `${i.status === "pending" ? `<button data-rid="${esc(i.id)}" aria-label="${esc(i.id)} 빼기">✕</button>` : ""}</div>`).join("")
+    || '<span style="color:var(--muted)">없음</span>';
+  $("reqAdd").disabled = !targets.length;
+  $("reqAdd").textContent = targets.length ? `${targets.join(", ")}에 요청 넣기` : "노드를 먼저 고르세요";
+  $("reqBranch").hidden = !(targets.length === 1 && targets[0][0] === "P");  // 가지는 프롬프트 하나에서만
+  $("reqBranch").textContent = `⑂ ${targets[0]} 직후에서 가지 치기`;
+}
+
+async function api(path, body) {
+  const r = await fetch(path, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+  const data = await r.json();
+  if (!r.ok) throw new Error(data.error || r.status);
+  return data;
+}
+const fail = (e) => { const m = $("msg"); m.className = "err"; m.dataset.local = "1"; m.textContent = e.message; };
+
+$("reqAdd").addEventListener("click", async () => {
+  const text = $("reqText").value.trim();
+  if (!text) return fail(new Error("요청 내용을 적으세요"));
+  try { await api("/api/queue", {nodes: [...selected], text}); $("reqText").value = ""; delete $("msg").dataset.local; poll(true); }
+  catch (e) { fail(e); }
+});
+$("reqBranch").addEventListener("click", async () => {
+  const text = $("reqText").value.trim();
+  if (!text) return fail(new Error("가지에서 할 요청을 적으세요"));
+  try { await api("/api/queue", {nodes: [...selected], text, branch: true}); $("reqText").value = ""; delete $("msg").dataset.local; poll(true); }
+  catch (e) { fail(e); }
+});
+$("reqText").addEventListener("input", () => { if ($("msg").className === "err") { $("msg").className = ""; delete $("msg").dataset.local; showSelection(); } });
+$("reqList").addEventListener("click", async (ev) => {
+  const rid = ev.target.dataset && ev.target.dataset.rid;
+  if (rid) { try { await api("/api/queue", {remove: rid}); poll(true); } catch (e) { fail(e); } }
+});
+for (const [id, st] of [["bRun", "run"], ["bPause", "pause"], ["bStop", "stop"]]) {
+  $(id).addEventListener("click", async () => { try { await api("/api/run", {state: st}); poll(true); } catch (e) { fail(e); } });
+}
+
+function applyClasses() {
+  for (const n of VIS) {
+    const el = els[n.id], on = isSel(n);
+    el.classList.toggle("sel", on);
+    el.classList.toggle("focus", focusId === n.id);
+    el.classList.toggle("hidden", Boolean(n.old && !fadeOld));
+    el.classList.toggle("dim", missOnly && n.kind !== "note" && !n.miss && !on);
+    el.classList.toggle("req", n.kind !== "note" && hasReq(n));
+  }
+}
+
+function port(id, side) {
+  const el = els[id];
+  if (!el || el.classList.contains("hidden")) return null;
+  return {x: el.offsetLeft + (side === "out" ? el.offsetWidth + 1 : -1), y: el.offsetTop + 18};
+}
+
+const GRAY = "#c9ccd1", FAN = "#e07fd6", TEAL = "#3cc8b4", BLUE = "#4ea1ff";
+function svg(tag, attrs, text) {
+  const el = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+  if (text) el.textContent = text;
+  return wires.appendChild(el);
+}
+const curve = (a, b, dx = Math.max(60, Math.abs(b.x - a.x) / 2), dx2 = -dx) => `M${a.x},${a.y} C${a.x + dx},${a.y} ${b.x + dx2},${b.y} ${b.x},${b.y}`;
+// 접힌 큰 노드 안쪽 노드는 바깥에 보이는 조상 노드로 잇는다
+function visOf(id) { let n = T.byId[T.nodeOf[id]]; while (n && !els[n.id]) n = T.byId[n.parent]; return n ? n.id : null; }
+
+function drawWires() {
+  wires.innerHTML = "";
+  let maxX = 0, maxY = 0;
+  const grow = (...ps) => { for (const p of ps) { maxX = Math.max(maxX, p.x); maxY = Math.max(maxY, p.y); } };
+  const dim = (a, b) => missOnly || (selected.size && !(isSel(a) || isSel(b))) ? 0.3 : 0.95;
+  const fan = {};  // 노드마다 거기서 갈라져 나간 작업 수 (접힌 큰 노드 안쪽도 센다)
+  for (const p of T.list.filter((n) => n.kind === "prompt"))
+    for (const s of new Set([p.parent, ...(p.d.targets || []).map((t) => T.nodeOf[t])].filter(Boolean))) fan[s] = (fan[s] || 0) + 1;
+  // 전/후 작업 선 (갈래면 분홍, 받는 작업이 진행 중이면 흐르는 파란 점선, 끝나면 실선)
+  for (const e of E) {
+    const a = port(e.from, "out"), b = port(e.to, "in"), to = T.byId[e.to];
+    if (!a || !b) continue;
+    const run = to.kind === "prompt" && to.d.status === "running", many = to.kind === "prompt" && fan[e.from] > 1;
+    svg("path", {d: curve(a, b), fill: "none", "stroke-width": {in: 2.6, flow: 1.9, out: 1.5}[e.cls] || 1.2,
+      stroke: run ? BLUE : many ? FAN : e.cls === "idea" || e.cls === "debt" ? "#7d8590" : GRAY,
+      ...(run ? {"stroke-dasharray": "6 5", class: "run"} : {}), opacity: dim(T.byId[e.from], to)});
+    grow(a, b);
+  }
+  for (const [id, n] of Object.entries(fan)) {
+    const a = n > 1 && port(id, "out");
+    if (!a) continue;
+    svg("path", {d: `M${a.x + 10},${a.y - 6} l6,6 l-6,6 l-6,-6 z`, fill: FAN});
+    svg("text", {x: a.x + 20, y: a.y - 8, fill: FAN, "font-size": 11, "font-weight": 700}, `${n}갈래`);
+  }
+  // 아직 작업이 되지 않은 요청: 노드 → 요청 칩 (대기·멈춤·중단)
+  for (const r of RQ) {
+    const b = {x: r.el.offsetLeft - 1, y: r.el.offsetTop + r.el.offsetHeight / 2};
+    const [stroke, dash] = {cancel: ["#e5534b", "4 4"], pause: ["#e0a030", "4 4"]}[r.cls] || ["#9a9ea6", "2 5"];
+    for (const id of r.src) { const a = port(id, "out"); if (a) svg("path", {d: curve(a, b, 30, -30), fill: "none", stroke, "stroke-width": 1.4, "stroke-dasharray": dash}); }
+  }
+  // 기능 연결선: 노드 아래쪽끼리 청록 점선, 양 끝 점. 굵은 투명 선이 마우스를 받는다
+  for (const l of links) {
+    const ea = els[visOf(l.from)], eb = els[visOf(l.to)];
+    if (!ea || !eb || ea === eb || ea.classList.contains("hidden") || eb.classList.contains("hidden")) continue;
+    const [p, q] = ea.offsetLeft <= eb.offsetLeft ? [ea, eb] : [eb, ea], same = q.offsetLeft - p.offsetLeft < 40;  // 같은 열이면 오른쪽끼리
+    const a = {x: p.offsetLeft + p.offsetWidth + 1, y: p.offsetTop + p.offsetHeight - 14};
+    const b = {x: same ? q.offsetLeft + q.offsetWidth + 1 : q.offsetLeft - 1, y: q.offsetTop + q.offsetHeight - 14};
+    const d = same ? curve(a, b, 70, 70) : curve(a, b), on = linkSel && linkSel.id === l.id;
+    svg("path", {d, fill: "none", stroke: TEAL, "stroke-width": on ? 3.2 : 1.8, "stroke-dasharray": "2 5", "stroke-linecap": "round",
+      opacity: on ? 1 : dim(T.byId[ea.dataset.id], T.byId[eb.dataset.id])});
+    for (const c of [a, b]) svg("circle", {cx: c.x, cy: c.y, r: 3.5, fill: TEAL});
+    svg("path", {d, fill: "none", stroke: "transparent", "stroke-width": 14, class: "hit", "data-id": l.id});
+    grow(a, b);
+  }
+  wires.setAttribute("width", maxX + 400); wires.setAttribute("height", maxY + 400);
+}
+
+// ---------- 요청 칩: 넣어 둔 요청(대기·멈춤)과 방금 중단된 요청 ----------
+function buildReqs() {
+  for (const el of world.querySelectorAll(".rq")) el.remove();
+  RQ = [];
+  if (!T) return;
+  const q = queue(), last = Math.max(-1, ...q.items.map((i, k) => i.status === "done" || i.status === "working" ? k : -1)), per = {};
+  q.items.forEach((it, k) => {
+    const cls = it.status === "pending" ? (q.state === "pause" ? "pause" : "wait") : it.status === "cancelled" && k > last ? "cancel" : null;
+    const src = cls ? [...new Set(it.nodes.map(visOf).filter(Boolean))] : [];
+    if (!src.length) return;
+    const el = document.createElement("div");
+    el.className = "rq " + cls;
+    el.textContent = `${it.id} ${{wait: "대기", pause: "멈춤", cancel: "중단 ✕"}[cls]} · ${short(it.text, 18)}`;
+    world.appendChild(el);
+    RQ.push({el, src, cls, k: per[src[0]] = (per[src[0]] || 0) + 1});
+  });
+  positionReqs();
+}
+function positionReqs() {
+  for (const r of RQ) {
+    const s = els[r.src[0]];
+    r.el.style.left = s.offsetLeft + s.offsetWidth + 26 + "px"; r.el.style.top = s.offsetTop + 8 + (r.k - 1) * 26 + "px";
+  }
+}
+
+// ---------- 기능 연결선: 올리면 한 줄 설명, 누르면 내용·고치기·지우기, 노드 옆 ●을 끌어 긋기 ----------
+function nodeName(id) {
+  const g = state.graph, o = (g.outputs || []).find((x) => x.id === id), p = (g.prompts || []).find((x) => x.id === id);
+  return `${id} ${o ? baseOf(o.file) : p ? (p.title || short(p.text, 20)) : ""}`.trim();
+}
+const keyOf = (n) => n && n.kind !== "note" && n.kind !== "branch" ? (n.kind === "group" ? n.members[0] : n.id) : null;
+function openLink(sel) {
+  const l = sel.id && links.find((x) => x.id === sel.id), a = l ? l.from : sel.from, b = l ? l.to : sel.to;
+  linkSel = sel;
+  $("lbHead").textContent = `${nodeName(a)} ↔ ${nodeName(b)} · `
+    + (!l ? "새 기능 연결" : l.by === "claude" ? `Claude가 연결${l.prompt ? ` (${l.prompt})` : ""}` : "작업자가 연결");
+  $("lbLabel").value = l ? l.label : ""; $("lbDetail").value = l ? l.detail || "" : "";
+  $("lbDel").hidden = !l; $("lbMsg").textContent = "";
+  $("linkBox").hidden = false; $("lbLabel").focus();
+  drawWires();
+}
+function closeLink(quiet) { linkSel = null; $("linkBox").hidden = true; if (!quiet) drawWires(); }
+async function linkApi(body) {
+  try { links = (await api("/api/links", body)).links; if (state) state.links = links; closeLink(); }
+  catch (e) { $("lbMsg").textContent = e.message; }
+}
+$("lbSave").addEventListener("click", () => {
+  const label = $("lbLabel").value, detail = $("lbDetail").value;
+  linkApi(linkSel.id ? {update: {id: linkSel.id, label, detail}} : {add: {from: linkSel.from, to: linkSel.to, label, detail}});
+});
+$("lbDel").addEventListener("click", () => linkApi({remove: linkSel.id}));
+$("lbClose").addEventListener("click", () => closeLink());
+$("lbLabel").addEventListener("keydown", (ev) => { if (ev.key === "Enter" && !ev.isComposing) $("lbSave").click(); });
+view.addEventListener("pointerover", (ev) => {
+  const h = ev.target.closest && ev.target.closest(".hit"), l = h && links.find((x) => x.id === h.dataset.id), tip = $("tip");
+  tip.hidden = !l;
+  if (!l) return;
+  const r = view.getBoundingClientRect();
+  tip.textContent = `${l.label} · ${l.from}↔${l.to} (누르면 자세히)`;
+  tip.style.left = ev.clientX - r.left + 12 + "px"; tip.style.top = ev.clientY - r.top + 14 + "px";
+});
+
+// ---------- 프로젝트 묶음 (.vpl/groups.json): 고른 노드를 틀로 감싸고 프로젝트·스테이지 이름을 붙인다 ----------
+const PAD = 14;
+const inGroup = (g, n) => n.kind !== "note" && n.members.some((m) => g.nodes.includes(m));
+const hue = (s) => s ? [...s].reduce((h, c) => (h * 31 + c.codePointAt(0)) % 360, 7) : 210;
+function groupSummary(g) {
+  const ps = (state.graph.prompts || []).filter((p) => g.nodes.includes(p.id)), kinds = kindTally(ps);
+  const outs = (state.graph.outputs || []).filter((o) => g.nodes.includes(o.id)).length;
+  return `작업 ${ps.length}개${kinds ? ` (${kinds})` : ""} · 결과물 ${outs}개${ps.length > 1 ? ` · ${ps[0].id}→${ps[ps.length - 1].id}` : ""}`;
+}
+function buildFrames() {
+  for (const f of world.querySelectorAll(".frame")) f.remove();
+  frameEls = {};
+  if (!T) return;
+  for (const g of groups) {
+    const f = document.createElement("div");
+    f.className = "frame"; f.dataset.id = g.id; f.style.setProperty("--h", hue(g.name));
+    f.innerHTML = `<div class="fh"><input class="fname" data-k="name" maxlength="80" placeholder="프로젝트 이름" aria-label="프로젝트 이름" value="${esc(g.name)}">`
+      + `<input class="fstage" data-k="stage" maxlength="80" placeholder="스테이지 (예: 1단계 조사)" aria-label="스테이지 이름" value="${esc(g.stage)}">`
+      + `<button class="fx" title="묶음 풀기 (노드는 그대로)" aria-label="묶음 풀기">✕</button><span class="fsum">${esc(groupSummary(g))}</span></div>`;
+    world.insertBefore(f, wires);  // 선·노드 뒤에 깐다
+    frameEls[g.id] = f;
+  }
+  positionFrames();
+}
+function positionFrames() {
+  for (const g of groups) {
+    const f = frameEls[g.id], ms = VIS.filter((n) => inGroup(g, n) && !els[n.id].classList.contains("hidden")).map((n) => els[n.id]);
+    if (!f) continue;
+    f.hidden = !ms.length;  // 지금 화면(줌인한 단계)에 보이는 노드가 없으면 틀도 숨긴다
+    if (!ms.length) continue;
+    const x0 = Math.min(...ms.map((e) => e.offsetLeft)) - PAD, x1 = Math.max(...ms.map((e) => e.offsetLeft + e.offsetWidth)) + PAD;
+    f.style.left = x0 + "px"; f.style.width = x1 - x0 + "px";
+    const y0 = Math.min(...ms.map((e) => e.offsetTop)) - PAD - f.firstChild.offsetHeight;  // 너비를 정한 뒤 머리 높이를 잰다(줄바꿈)
+    f.style.top = y0 + "px"; f.style.height = Math.max(...ms.map((e) => e.offsetTop + e.offsetHeight)) + PAD - y0 + "px";
+  }
+}
+// f: 이름을 고친 틀. 다시 그리지 않는다(다음 칸으로 옮긴 커서를 지키려고)
+async function saveGroups(next, f) {
+  try {
+    groups = (await api("/api/groups", {groups: next})).groups;
+    if (state) state.groups = groups;
+    if (!f) buildFrames();
+  } catch (e) {
+    lastJson = "";  // 다음 폴링에서 서버에 저장된 묶음으로 되돌린다
+    if (f) f.querySelector(".fsum").textContent = "저장하지 못했습니다: " + e.message; else fail(e);
+  }
+}
+async function makeGroup() {
+  const keys = [...selected];
+  if (!keys.length) return;
+  const id = "F" + Date.now().toString(36);
+  const rest = groups.map((g) => ({...g, nodes: g.nodes.filter((k) => !keys.includes(k))})).filter((g) => g.nodes.length);  // 한 노드는 한 묶음에만
+  await saveGroups([...rest, {id, name: "", stage: "", nodes: keys}]);
+  if (!frameEls[id]) return;
+  pick([], false);  // 묶은 노드가 다음 프롬프트의 대상으로 남지 않게 선택을 비운다
+  frameEls[id].querySelector(".fname").focus();
+}
+$("grp").addEventListener("click", makeGroup);
+world.addEventListener("change", (ev) => {
+  const f = ev.target.closest(".frame"), g = f && groups.find((x) => x.id === f.dataset.id), k = ev.target.dataset.k;
+  if (!g || !k) return;
+  g[k] = ev.target.value.trim();
+  if (k === "name") f.style.setProperty("--h", hue(g.name));
+  saveGroups(groups, f);
+});
+world.addEventListener("keydown", (ev) => { if (ev.key === "Enter" && ev.target.matches(".frame input")) ev.target.blur(); });
+world.addEventListener("click", (ev) => {
+  const x = ev.target.closest(".frame .fx");
+  if (x) saveGroups(groups.filter((g) => g.id !== x.closest(".frame").dataset.id));
+});
+
+// ---------- 패널: 고르기 전에 읽는 정리 카드 (html-plan: 결정·가정·열린 질문을 나눠 보인다) ----------
+function showDetail() {
+  const n = T && focusId && T.byId[focusId];
+  const box = $("detail");
+  if (!n) { box.innerHTML = '<span class="k">노드를 클릭하면 내용이 여기에 보입니다.</span>'; return; }
+  const d = n.d, rows = [];
+  const sec = (k, v) => v && rows.push(`<div class="sec"><span class="k">${k}</span>${v}</div>`);
+  const li = (arr) => (arr || []).map((x) => "• " + esc(x)).join("<br>");
+  const files = (ns) => ns.flatMap((k) => k.kind === "group" ? k.d : [k.d]).map((o) => `${esc(o.id)} ${esc(o.file)}${o.change ? " — " + esc(o.change) : ""}`).join("<br>");
+  if (n.kind === "prompt") {
+    const kids = n.kids.map((k) => T.byId[k]);
+    sec(esc(KIND[d.kind] || "요청") + " · " + esc(d.id), `<b>${esc(d.title || short(d.text, 80))}</b>`);
+    sec("결과", esc(d.summary || (d.status === "running" ? "작업 중" : "")));
+    sec("핵심", li(d.points));
+    sec("정한 것", li(d.decision));
+    sec("열린 질문 (사용자가 정할 것)", li(d.question));
+    sec("가정", li(d.assume)); sec("미확인", li(d.unchecked)); sec("위험", li(d.risk));
+    sec("검증", esc(d.verify));
+    sec("결과물", files(kids.filter((k) => k.kind === "output" || k.kind === "group")));
+    sec("이어진 곳", [n.parent && `← ${n.parent}에서 이어짐`, kids.some((k) => k.kind === "prompt") && "→ " + kids.filter((k) => k.kind === "prompt").map((k) => k.id).join(", ")].filter(Boolean).join("<br>"));
+    sec("요청 원문", esc(d.text));
+  } else if (n.kind === "group") {
+    sec(`${FMT[fmtOf(d[0].file)]} ${d.length}개 · ${esc(n.parent)}에서`, files([n]));
+  } else if (n.kind === "output") {
+    sec("파일", esc(d.file)); sec("형식", FMT[fmtOf(d.file)] + (d.tag ? ` · ${esc(d.tag)}` : "")); sec("바뀐 내용", esc(d.change || "설명 대기")); sec("만든 작업", esc(d.prompt));
+    const later = (state.graph.outputs || []).filter((o) => o.file === d.file && o.id !== d.id && o.at > d.at).map((o) => `${o.id}(${o.prompt})`);
+    sec("이후 변경", esc(later.join(", ")));
+  } else if (n.kind === "branch") {
+    sec(`⑂ 가지 ${esc(d.id)} · ${esc(d.from)} 직후에서 갈라짐`, esc(d.text || "요청 없음"));
+    sec("폴더 (그 가지의 작업은 이 폴더의 그래프에 쌓인다)", esc(d.path)); sec("만든 때", esc((d.at || "").replace("T", " ")));
+  } else if (n.kind === "idea") {
+    sec("후보", esc(d.text)); sec("우선순위", esc(d.priority)); sec("건너뛴 작업", esc(d.prompt));
+  } else {
+    sec("위치", esc(`${d.file}:${d.line}`)); sec("한계", esc(d.ceiling)); sec("다시 볼 시점", esc(d.upgrade || "없음 (트리거 없음)"));
+  }
+  box.innerHTML = rows.join("");
+}
+
+function showSelection() {
+  const list = $("selList");
+  list.innerHTML = [...selected].map((id) => `<button class="chip on" data-id="${esc(id)}">${esc(id)} ✕</button>`).join("")
+    || '<span class="k" style="color:var(--muted)">없음</span>';
+  $("send").disabled = $("grp").disabled = !selected.size;
+  $("pShow").textContent = selected.size ? `▤ 패널 보기 · ${selected.size}개 고름` : "▤ 패널 보기";
+  const s = state && state.selection, msg = $("msg");
+  if (msg.dataset.local) return;
+  msg.className = "";
+  if (s && !s.sent_at) msg.textContent = SESSION
+    ? `다음 프롬프트의 대상: ${s.nodes.join(", ")}\nClaude 입력 칸에 그대로 입력하면 이 노드를 대상으로 전달됩니다.`
+    : `대기 중: ${s.nodes.join(", ")}\nClaude Code에 /vpl-graph:edit 또는 프롬프트를 입력하면 전달됩니다.`;
+  else if (s && s.sent_at) {
+    const p = (state.graph.prompts || []).find((p) => (p.targets || []).join() === s.nodes.join() && p.at >= s.sent_at.slice(0, 19));
+    msg.textContent = `전달됨 (${s.sent_at.slice(11, 16)})${p ? " → " + p.id : ""}`;
+  } else msg.textContent = "";
+}
+
+$("pHide").addEventListener("click", () => document.body.classList.add("phide"));
+$("pShow").addEventListener("click", () => document.body.classList.remove("phide"));
+$("pX").addEventListener("click", () => $("clear").click());
+$("selList").addEventListener("click", (ev) => {
+  const id = ev.target.dataset && ev.target.dataset.id;
+  if (id) { selected.delete(id); applyClasses(); drawWires(); showSelection(); showReq(); if (SESSION) syncSel(); }
+});
+
+// 세션 모드: 클릭한 선택을 바로 저장해 Claude 입력 칸의 다음 프롬프트에 붙게 한다(UserPromptSubmit 훅)
+async function syncSel() {
+  const msg = $("msg");
+  try {
+    const r = selected.size
+      ? await fetch("/api/select", {method: "POST", headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({nodes: [...selected], instruction: ""})})
+      : await fetch("/api/select", {method: "DELETE"});
+    if (!r.ok) throw new Error((await r.json()).error || r.status);
+    delete msg.dataset.local;
+  } catch (e) { msg.className = "err"; msg.dataset.local = "1"; msg.textContent = "선택을 저장하지 못했습니다: " + e.message; }
+  poll(true);
+}
+
+$("send").addEventListener("click", async () => {
+  const msg = $("msg");
+  try {
+    const r = await fetch("/api/select", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({nodes: [...selected], instruction: $("instr").value})});
+    const body = await r.json();
+    if (!r.ok) throw new Error(body.error || r.status);
+    $("instr").value = "";
+    msg.className = ""; delete msg.dataset.local;
+    poll(true);
+  } catch (e) { msg.className = "err"; msg.dataset.local = "1"; msg.textContent = "보내지 못했습니다: " + e.message; }
+});
+
+$("clear").addEventListener("click", async () => {
+  selected.clear(); delete $("msg").dataset.local;
+  try { await fetch("/api/select", {method: "DELETE"}); } catch (e) {}
+  applyClasses(); drawWires(); poll(true);
+});
+
+$("tLatest").addEventListener("click", (ev) => {
+  fadeOld = !fadeOld; ev.target.classList.toggle("on", fadeOld);
+  ev.target.textContent = fadeOld ? "이전 결과 흐리게" : "이전 결과 숨김";
+  applyClasses(); positionFrames(); positionReqs(); drawWires();
+});
+$("tMiss").addEventListener("click", (ev) => { missOnly = !missOnly; ev.currentTarget.classList.toggle("on", missOnly); applyClasses(); drawWires(); });
+$("tFit").addEventListener("click", fit);
+
+// ---------- 줌인 · 뒤로 ----------
+// 1단계: 고른 노드 쪽으로 다가가며(뒤로는 멀어지며) 흐려진다. 2단계: 새 화면이 반대쪽에서 들어와 맞춰진다.
+function zoomTo(stack, inward, originId) {
+  const go = () => { viewStack = stack; focusId = null; firstFit = true; render(); };
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return go();
+  const W = view.clientWidth, H = view.clientHeight, el = originId && els[originId];
+  const cx = el ? el.offsetLeft + el.offsetWidth / 2 : (W / 2 - cam.x) / cam.k;
+  const cy = el ? el.offsetTop + el.offsetHeight / 2 : (H / 2 - cam.y) / cam.k;
+  const k = cam.k * (inward ? 2.4 : 0.4);
+  animating = true;
+  world.classList.add("anim");
+  cam = {k, x: W / 2 - cx * k, y: H / 2 - cy * k}; applyCam(); world.style.opacity = "0";
+  setTimeout(() => {
+    world.classList.remove("anim");
+    go();
+    const target = {...cam}, s = inward ? 0.5 : 1.8;
+    cam = {k: target.k * s, x: W / 2 - (W / 2 - target.x) * s, y: H / 2 - (H / 2 - target.y) * s}; applyCam();
+    void world.offsetWidth;  // 시작 위치를 먼저 그려야 전환이 보인다
+    world.classList.add("anim");
+    cam = target; applyCam(); world.style.opacity = "1";
+    setTimeout(() => { world.classList.remove("anim"); animating = false; }, 280);
+  }, 260);
+}
+const back = () => viewStack.length && zoomTo(viewStack.slice(0, -1), false, null);
+$("back").addEventListener("click", back);
+$("crumbs").addEventListener("click", (ev) => {
+  const i = ev.target.dataset && ev.target.dataset.i;
+  if (i !== undefined && Number(i) < viewStack.length) zoomTo(viewStack.slice(0, Number(i)), false, null);
+});
+document.addEventListener("keydown", (ev) => {
+  if (!$("pv").hidden) { if (ev.key === "Escape") closePreview(); return; }
+  if (ev.key === "Escape" && !$("linkBox").hidden) return closeLink();
+  if (ev.target.closest && ev.target.closest("textarea,input")) return;
+  if (ev.key === " " && !ev.target.closest("button")) { ev.preventDefault(); spaceDown = true; view.classList.add("space"); return; }
+  if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "g" && selected.size) { ev.preventDefault(); makeGroup(); return; }
+  if ((ev.key === "Escape" || ev.key === "Backspace") && viewStack.length) { ev.preventDefault(); back(); }
+});
+const spaceUp = () => { spaceDown = false; view.classList.remove("space"); };
+document.addEventListener("keyup", (ev) => { if (ev.key === " ") spaceUp(); });
+addEventListener("blur", spaceUp);
+
+// ---------- 카메라 · 드래그 ----------
+function applyCam() { world.style.transform = `translate(${cam.x}px,${cam.y}px) scale(${cam.k})`; }
+
+function fit() {
+  const vis = [...VIS.filter((n) => !els[n.id].classList.contains("hidden")).map((n) => els[n.id]),
+               ...Object.values(frameEls).filter((f) => !f.hidden)];  // 묶음 틀 머리도 화면 안에
+  if (!vis.length) return;
+  const x0 = Math.min(...vis.map((e) => e.offsetLeft)), y0 = Math.min(...vis.map((e) => e.offsetTop));
+  const x1 = Math.max(...vis.map((e) => e.offsetLeft + e.offsetWidth));
+  const y1 = Math.max(...vis.map((e) => e.offsetTop + e.offsetHeight));
+  const pw = SESSION && $("panel").offsetWidth ? $("panel").offsetWidth + 24 : 0;  // 세션 모드의 떠 있는 패널 자리는 비워 둔다
+  const W = view.clientWidth - pw, H = view.clientHeight;
+  // 글자가 읽히는 배율 아래로는 줄이지 않고, 넘치면 왼쪽 위(노트와 뿌리)부터 보여준다
+  cam.k = Math.min(1.1, Math.max(0.75, Math.min((W - 60) / (x1 - x0), (H - 60) / (y1 - y0))));
+  const w = (x1 - x0) * cam.k;
+  cam.x = w <= W - 60 ? (W - w) / 2 - x0 * cam.k : 30 - x0 * cam.k;
+  cam.y = Math.max(20, (H - (y1 - y0) * cam.k) / 2) - y0 * cam.k;
+  applyCam();
+}
+
+// 고르기를 바꾸고 화면·세션 선택에 반영한다 (끌어 고르기, 묶음 머리 누르기, 빈 곳 누르기)
+function pick(ids, add) {
+  const before = [...selected].join();
+  if (!add) selected.clear();
+  for (const m of ids) selected.add(m);
+  if ([...selected].join() === before) return;
+  if (!selected.size) focusId = null;
+  delete $("msg").dataset.local;
+  applyClasses(); drawWires(); showDetail(); showSelection(); showReq();
+  if (SESSION) syncSel();
+}
+const overlaps = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+
+// 휠 버튼(또는 Space+왼쪽)을 누른 채 끌면 화면 이동, 빈 곳을 왼쪽 버튼으로 끌면 여러 개 고르기,
+// 고른 노드를 끌면 고른 것 전부, 묶음 머리를 끌면 묶음 전부를 함께 옮긴다 (Dynamo와 같은 손버릇)
+view.addEventListener("mousedown", (ev) => { if (ev.button === 1) ev.preventDefault(); });  // 휠 버튼 자동 스크롤 막기
+view.addEventListener("pointerdown", (ev) => {
+  if (animating || ev.target.closest("#runbar, #linkBox, #pShow, .frame input, .frame button")) return;  // 실행 버튼 줄·연결선 칸·묶음 이름 칸은 캔버스 조작과 따로
+  if (ev.button === 1 || (ev.button === 0 && spaceDown)) {
+    ev.preventDefault();
+    view.setPointerCapture(ev.pointerId);
+    pan = {sx: ev.clientX, sy: ev.clientY, ox: cam.x, oy: cam.y};
+    view.classList.add("panning");
+    return;
+  }
+  if (ev.button !== 0) return;
+  const hit = ev.target.closest(".hit");
+  if (hit) return openLink({id: hit.dataset.id});  // 기능 연결선을 누르면 내용·고치기·지우기
+  view.setPointerCapture(ev.pointerId);
+  const pt = ev.target.closest(".port"), pn = pt && T.byId[pt.closest(".node").dataset.id];
+  if (keyOf(pn)) {  // 노드 옆 ●을 끌어 다른 노드에 놓으면 기능 연결선을 새로 긋는다
+    connecting = {from: keyOf(pn), a: port(pn.id, pt.classList.contains("out") ? "out" : "in"), line: null};
+    return;
+  }
+  const el = ev.target.closest(".node"), fh = ev.target.closest(".fh"), multi = ev.shiftKey || ev.metaKey || ev.ctrlKey;
+  if (el || fh) {
+    const g = fh && groups.find((x) => x.id === fh.parentNode.dataset.id), n = el && T.byId[el.dataset.id];
+    const together = g ? VIS.filter((m) => inGroup(g, m)) : n && !multi && isSel(n) ? VIS.filter((m) => m.kind !== "note" && isSel(m)) : [];
+    const items = (together.length ? together.map((m) => els[m.id]) : el ? [el] : []).filter((e) => !e.classList.contains("hidden"))
+      .map((e) => ({el: e, id: e.dataset.id, ox: e.offsetLeft, oy: e.offsetTop}));
+    dragging = {el, id: el && el.dataset.id, group: g, items, sx: ev.clientX, sy: ev.clientY, moved: false, multi, thumb: ev.target.closest(".thumb")};
+  } else {
+    lasso = {sx: ev.clientX, sy: ev.clientY, add: multi, box: null};
+  }
+});
+view.addEventListener("pointermove", (ev) => {
+  if (dragging) {
+    const dx = (ev.clientX - dragging.sx) / cam.k, dy = (ev.clientY - dragging.sy) / cam.k;
+    if (Math.abs(dx) + Math.abs(dy) > 4) dragging.moved = true;
+    if (dragging.moved) {
+      for (const it of dragging.items) { it.el.style.left = it.ox + dx + "px"; it.el.style.top = it.oy + dy + "px"; }
+      positionFrames(); positionReqs(); drawWires();
+    }
+  } else if (connecting) {
+    const r = view.getBoundingClientRect(), b = {x: (ev.clientX - r.left - cam.x) / cam.k, y: (ev.clientY - r.top - cam.y) / cam.k};
+    if (!connecting.line || !connecting.line.isConnected) connecting.line = svg("path", {fill: "none", stroke: TEAL, "stroke-width": 2, "stroke-dasharray": "2 5"});
+    connecting.line.setAttribute("d", curve(connecting.a, b));
+  } else if (pan) {
+    cam.x = pan.ox + ev.clientX - pan.sx; cam.y = pan.oy + ev.clientY - pan.sy; applyCam();
+  } else if (lasso) {
+    if (!lasso.box) {
+      if (Math.abs(ev.clientX - lasso.sx) + Math.abs(ev.clientY - lasso.sy) < 5) return;
+      lasso.box = document.createElement("div"); lasso.box.id = "lasso"; view.appendChild(lasso.box);
+    }
+    const r = view.getBoundingClientRect(), s = lasso.box.style;
+    s.left = Math.min(lasso.sx, ev.clientX) - r.left + "px"; s.top = Math.min(lasso.sy, ev.clientY) - r.top + "px";
+    s.width = Math.abs(ev.clientX - lasso.sx) + "px"; s.height = Math.abs(ev.clientY - lasso.sy) + "px";
+  }
+});
+view.addEventListener("pointerup", (ev) => {
+  if (connecting) {
+    const t = document.elementFromPoint(ev.clientX, ev.clientY), tn = t && t.closest(".node"), to = keyOf(tn && T.byId[tn.dataset.id]);
+    if (connecting.line) connecting.line.remove();
+    if (to && to !== connecting.from) openLink({from: connecting.from, to});
+    connecting = null;
+  }
+  if (lasso) {
+    const b = lasso.box && lasso.box.getBoundingClientRect(), add = lasso.add;
+    if (lasso.box) lasso.box.remove();
+    lasso = null;
+    // 끌지 않고 빈 곳만 누르면 고른 것을 비운다
+    pick(b ? VIS.filter((m) => m.kind !== "note" && !els[m.id].classList.contains("hidden") && overlaps(els[m.id].getBoundingClientRect(), b)).flatMap((m) => m.members) : [], add);
+  }
+  if (dragging) {
+    const {id, el, moved, multi, group} = dragging, n = el && id !== "NOTE" ? T.byId[id] : null;
+    if (moved) {
+      const sv = (saved[vkey()] ||= {});
+      for (const it of dragging.items) sv[it.id] = {x: it.el.offsetLeft, y: it.el.offsetTop};
+      store("vpl-pos2:" + project, saved);
+    } else if (group) {
+      pick(group.nodes, multi);  // 묶음 머리를 누르면 그 묶음의 노드를 고른다
+    } else if (dragging.thumb && !multi) {
+      const f = dragging.thumb.dataset.file;
+      dragging = null;
+      return openPreview(f);  // 미리보기를 누르면 노드 선택·줌인 대신 크게 본다
+    } else if (n && !n.open && n.kids.length && !multi) {
+      dragging = null;
+      return zoomTo([...viewStack, id], true, id);  // 접힌 큰 노드: 그 안으로 들어간다
+    } else if (n) {
+      const all = n.members.every((m) => selected.has(m));
+      if (multi) n.members.forEach((m) => all ? selected.delete(m) : selected.add(m));
+      else if (all && selected.size === n.members.length) selected.clear();
+      else { selected.clear(); n.members.forEach((m) => selected.add(m)); }
+      focusId = id;
+      const m = $("msg"); delete m.dataset.local;
+      applyClasses(); drawWires(); showDetail(); showSelection(); showReq();
+      if (SESSION) syncSel();
+    }
+  }
+  dragging = null; pan = null; view.classList.remove("panning");
+});
+view.addEventListener("wheel", (ev) => {
+  ev.preventDefault();
+  const r = view.getBoundingClientRect(), mx = ev.clientX - r.left, my = ev.clientY - r.top;
+  const k = Math.min(2, Math.max(0.15, cam.k * Math.exp(-ev.deltaY * 0.0015)));
+  cam.x = mx - (mx - cam.x) * (k / cam.k); cam.y = my - (my - cam.y) * (k / cam.k); cam.k = k;
+  applyCam();
+}, {passive: false});
+
+// ---------- 폴링 ----------
+async function poll(force) {
+  try {
+    const r = await fetch("/api/state", {cache: "no-store"});
+    const text = await r.text();
+    $("live").textContent = "실시간"; $("live").className = "";
+    // 묶음 이름을 적는 중이면 다시 그리지 않는다(칸이 새로 만들어져 적던 글자가 사라지지 않게). 창을 떠나면 다시 그린다
+    const typing = document.hasFocus() && document.activeElement && document.activeElement.closest(".frame");
+    if (dragging || lasso || connecting || animating || typing || (!force && text === lastJson)) return;
+    lastJson = text; state = JSON.parse(text);
+    if (state.project !== project) { project = state.project; saved = store("vpl-pos2:" + project) || {}; }
+    render();
+  } catch (e) { $("live").textContent = "서버 연결 끊김"; $("live").className = "off"; }
+}
+applyCam();
+poll(true);
+setInterval(poll, 1500);
+</script>
+</body>
+</html>

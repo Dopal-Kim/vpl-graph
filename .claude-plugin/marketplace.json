@@ -1,0 +1,16 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "vpl-graph-local",
+  "description": "로컬 설치용 vpl-graph 마켓플레이스",
+  "owner": {
+    "name": "김도영"
+  },
+  "plugins": [
+    {
+      "name": "vpl-graph",
+      "description": "프롬프트와 결과물을 Dynamo식 노드 그래프로 보고, 노드를 골라 다시 작업시킨다.",
+      "source": "./",
+      "category": "productivity"
+    }
+  ]
+}
