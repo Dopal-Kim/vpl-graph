@@ -1,5 +1,5 @@
 {
   "name": "vpl-graph",
-  "version": "0.6.3",
+  "version": "0.6.4",
   "description": "프롬프트를 노드, 그 결과물을 화살표로 이은 Dynamo식 그래프로 작업을 기록하고, 노드를 골라 그 부분만 다시 작업시킨다. 결과물 분류·우선순위는 Ponytail, 수정 규칙은 Karpathy 가이드라인을 따른다."
 }

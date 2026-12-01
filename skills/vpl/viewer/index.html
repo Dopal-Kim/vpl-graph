@@ -732,13 +732,13 @@ function drawWires() {
     const a = n > 1 && port(id, "out");
     if (!a) continue;
     svg("path", {d: `M${a.x + 10},${a.y - 6} l6,6 l-6,6 l-6,-6 z`, fill: FAN});
-    svg("text", {x: a.x + 20, y: a.y - 8, fill: FAN, "font-size": 11, "font-weight": 700}, `${n}갈래`);
+    svg("text", {x: a.x - 2, y: a.y - 23, fill: FAN, "font-size": 11, "font-weight": 700, "text-anchor": "end"}, `${n}갈래`);  // 노드 오른쪽 위 틈에 (옆 열 노드에 가리지 않게)
   }
   // 아직 작업이 되지 않은 요청: 노드 → 요청 칩 (대기·멈춤·중단)
   for (const r of RQ) {
-    const b = {x: r.el.offsetLeft - 1, y: r.el.offsetTop + r.el.offsetHeight / 2};
+    const b = {x: r.el.offsetLeft + r.el.offsetWidth + 1, y: r.el.offsetTop + r.el.offsetHeight / 2};
     const [stroke, dash] = {cancel: ["#e5534b", "4 4"], pause: ["#e0a030", "4 4"]}[r.cls] || ["#9a9ea6", "2 5"];
-    for (const id of r.src) { const a = port(id, "out"); if (a) svg("path", {d: curve(a, b, 30, -30), fill: "none", stroke, "stroke-width": 1.4, "stroke-dasharray": dash}); }
+    for (const id of r.src) { const a = port(id, "out"); if (a) svg("path", {d: curve(a, b, 26, 26), fill: "none", stroke, "stroke-width": 1.4, "stroke-dasharray": dash}); }
   }
   // 기능 연결선: 노드 아래쪽끼리 청록 점선, 양 끝 점. 굵은 투명 선이 마우스를 받는다
   for (const l of links) {
@@ -778,7 +778,8 @@ function buildReqs() {
 function positionReqs() {
   for (const r of RQ) {
     const s = els[r.src[0]];
-    r.el.style.left = s.offsetLeft + s.offsetWidth + 26 + "px"; r.el.style.top = s.offsetTop + 8 + (r.k - 1) * 26 + "px";
+    // 노드 오른쪽 위 바깥에 쌓는다: 오른쪽 열 결과물 머리를 가리지 않게
+    r.el.style.left = s.offsetLeft + s.offsetWidth - r.el.offsetWidth - 10 + "px"; r.el.style.top = s.offsetTop - 24 - (r.k - 1) * 24 + "px";
   }
 }
 
